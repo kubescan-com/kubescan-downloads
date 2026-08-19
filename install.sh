@@ -72,9 +72,16 @@ main() {
   local url="https://github.com/${REPO}/releases/download/${version}/${artifact}"
 
   echo "Downloading KubeScan ${version} for ${platform}..."
-  local tmpdir
-  tmpdir="$(mktemp -d)"
-  trap 'rm -rf "$tmpdir"' EXIT
+  # Deliberately NOT `local`. An EXIT trap runs after the function has
+  # returned, so a local variable is out of scope by the time the trap
+  # expands it — and under `set -u` that is a fatal "tmpdir: unbound
+  # variable" printed after a successful install, which is what v0.1.91
+  # shipped. Writing "${tmpdir:-}" silences the error but leaves the trap
+  # running `rm -rf ""`, so the directory leaks instead. A global is the
+  # only form where the trap both runs and removes the right thing.
+  KUBESCAN_TMPDIR="$(mktemp -d)"
+  trap 'rm -rf "${KUBESCAN_TMPDIR:-}"' EXIT
+  local tmpdir="$KUBESCAN_TMPDIR"
 
   if ! download "$url" "${tmpdir}/${BINARY_NAME}"; then
     echo "No public KubeScan release found for ${version} (${platform})." >&2
